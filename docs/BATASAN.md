@@ -33,8 +33,9 @@ diam-diam dianggap bug.
 - **Resolusi dan orientasi terkunci saat merekam.** Mengubahnya membutuhkan encoder dan
   track muxer baru; ini sengaja tidak dilakukan agar file rekaman dan siaran tidak terputus.
 - **Perubahan fps saat merekam hanya mengubah laju keluaran**, bukan laju capture sumber.
-  Untuk 60 fps asli, pilih 60 sebelum mulai merekam. Setelah itu sumber UVC/kamera dibuka
-  ulang agar capture ikut 60.
+  Sebagian encoder membatasi laju mengikuti nilai saat mulai; bila perangkat menunjukkannya,
+  mulai rekaman langsung pada fps yang diinginkan. Untuk 60 fps asli, pilih 60 sebelum mulai
+  merekam. Setelah itu sumber UVC/kamera dibuka ulang agar capture ikut 60.
 - **Siaran memakai encoder yang sama dengan rekaman.** Tidak ada encoder kedua; 60 fps
   siaran menuntut uplink sekitar dua kali lipat dan tetap dibatasi bitrate preset serta
   bitrate adaptif.
