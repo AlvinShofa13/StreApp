@@ -43,8 +43,9 @@ diam-diam dianggap bug.
 ## Web
 
 - **Capture card 60 fps bergantung browser dan perangkat.** Web meminta `frameRate` ideal
-  sesuai profil (maksimal 60). Chrome biasanya memberi format terdekat yang didukung;
-  bila capture card atau driver hanya mengirim 30 fps, keluaran tetap 30 fps nyata.
+  sesuai profil (maksimal 60). Ganti profil akan membuka ulang perangkat, dan mode yang
+  tidak mengirim frame ditolak. Bila 1080p60 tidak tersedia, web mencoba 720p60, lalu
+  kembali ke mode tanpa syarat fps (biasanya 30 fps) agar gambar tetap tampil.
 - **Blend 60 di web memakai Canvas2D (CPU), bukan GPU zero-copy.** Untuk sumber 30 fps,
   tick duplikat mencampur dua frame terakhir. Biaya satu salinan dan satu gambar penuh per
   tick; 720p aman, 1080p60 bisa menurunkan fps di laptop kelas bawah. Default mati.
