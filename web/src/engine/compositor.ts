@@ -129,19 +129,6 @@ export class CanvasCompositor {
     }
   }
 
-  /** Minta kamera/capture card yang sudah aktif mengirim fps baru tanpa dibuka ulang. */
-  applyCaptureFps(fps: number): void {
-    const constraints: MediaTrackConstraints = { frameRate: { ideal: fps, max: 60 } }
-    for (const rt of this.runtimes.values()) {
-      const media = rt.video?.srcObject as MediaStream | null
-      media?.getVideoTracks().forEach((track) => {
-        void track.applyConstraints(constraints).catch(() => {
-          // Browser bisa menolak; sumber tetap memakai fps lamanya.
-        })
-      })
-    }
-  }
-
   setPreviewOptions(enabled: boolean, lowPower: boolean): void {
     this.previewEnabled = enabled
     this.previewLowPower = lowPower
