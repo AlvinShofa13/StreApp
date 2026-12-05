@@ -13,6 +13,7 @@ import android.hardware.camera2.params.StreamConfigurationMap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.util.Range
 import android.view.Surface
 import com.studiopocket.model.FrameSink
 import com.studiopocket.model.Source
@@ -36,6 +37,7 @@ class CameraSource(
     context: Context,
     override val name: String = "Kamera Depan",
     private val useFrontFacing: Boolean = true,
+    targetFps: Int = 30,
 ) : Source {
     override val id: String = if (useFrontFacing) "camera_front" else "camera_back"
     override var status: SourceStatus = SourceStatus.SIAGA
@@ -68,6 +70,9 @@ class CameraSource(
     private var awbMode = CaptureRequest.CONTROL_AWB_MODE_AUTO
     private var torch = false
     private var activeArray: Rect? = null
+    private var targetFps = targetFps
+    private var availableFpsRanges: Array<Range<Int>> = emptyArray()
+    private var fpsRange: Range<Int>? = null
 
     private val appContext = context.applicationContext
     private val cameraManager = appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -169,6 +174,9 @@ class CameraSource(
         isMirrored = isFrontFacing
         activeArray = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
         maxZoom = chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f
+        availableFpsRanges =
+            chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray()
+        pilihFpsRange()
         val range = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
         if (range != null) exposeCompensationRange = range.lower..range.upper
         supportsTorch = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -186,6 +194,30 @@ class CameraSource(
             ?: sizes.first()
         previewWidth = pilihan.width
         previewHeight = pilihan.height
+    }
+
+    /** Ubah fps target; sesi capture dibangun ulang bila kamera sedang aktif. */
+    fun setTargetFps(fps: Int) {
+        val baru = fps.coerceAtLeast(1)
+        if (baru == targetFps) return
+        targetFps = baru
+        pilihFpsRange()
+        if (running && cameraDevice != null) buatCaptureSession()
+    }
+
+    /**
+     * Pilih rentang AE yang memuat fps target. Untuk 30 fps ke bawah, rentang bawaan
+     * perangkat dibiarkan agar perilaku lama tidak berubah.
+     */
+    private fun pilihFpsRange() {
+        if (targetFps <= 30 || availableFpsRanges.isEmpty()) {
+            fpsRange = null
+            return
+        }
+        fpsRange = availableFpsRanges
+            .filter { targetFps in it.lower..it.upper }
+            .minWithOrNull(compareBy<Range<Int>> { it.upper - it.lower }.thenBy { it.lower })
+            ?: availableFpsRanges.filter { it.upper >= targetFps }.minByOrNull { it.upper - it.lower }
     }
 
     private fun buatCaptureSession() {
@@ -238,6 +270,7 @@ class CameraSource(
         builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
         focusDistance?.let { builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, it) }
         builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, exposureIndex)
+        fpsRange?.let { builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         builder.set(CaptureRequest.CONTROL_AWB_MODE, awbMode)
         if (supportsTorch) {
             builder.set(

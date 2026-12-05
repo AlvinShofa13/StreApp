@@ -38,6 +38,7 @@ import com.studiopocket.core.video.TestPatternSource
 import com.studiopocket.core.video.VideoOverlaySource
 import com.studiopocket.model.LayerShape
 import com.studiopocket.model.Preset
+import com.studiopocket.model.Presets
 import com.studiopocket.model.Project
 import com.studiopocket.model.QualityPreset
 import com.studiopocket.model.Scene
@@ -170,6 +171,7 @@ class AppEngine(val context: Context) {
         c.encoderFps = s.recordingResolution.fps
         c.previewFps = if (s.previewLowPower) 15 else 30
         c.previewEnabled = s.previewEnabled
+        c.frameBlendEnabled = s.frameBlend
         c.start()
         compositor = c
         thermalMonitor = ThermalMonitor(context).also {
@@ -279,6 +281,7 @@ class AppEngine(val context: Context) {
         val runtime = when (model.type) {
             SourceType.UVC -> {
                 val source = UvcSource(context, model.name)
+                source.targetFps = mutableState.value.recordingResolution.fps
                 pasangListener(source)
                 c.addOesLayer(model.id, rectDari(model.transform), zIndex = 0, shape = videoShape(model.shape)) { texture ->
                     source.setPreview(texture)
@@ -288,7 +291,12 @@ class AppEngine(val context: Context) {
 
             SourceType.CAMERA -> {
                 val front = model.deviceKey != "back"
-                val source = CameraSource(context, model.name, useFrontFacing = front)
+                val source = CameraSource(
+                    context = context,
+                    name = model.name,
+                    useFrontFacing = front,
+                    targetFps = mutableState.value.recordingResolution.fps,
+                )
                 pasangListener(source)
                 source.statusListener = object : com.studiopocket.model.Source.StatusListener {
                     override fun onStatusChanged(src: com.studiopocket.model.Source, status: SourceStatus) {
@@ -323,7 +331,11 @@ class AppEngine(val context: Context) {
             }
 
             SourceType.SCREEN -> {
-                val source = ScreenSource(context, model.name)
+                val source = ScreenSource(
+                    context = context,
+                    name = model.name,
+                    fps = mutableState.value.recordingResolution.fps,
+                )
                 pasangListener(source)
                 projection?.let { source.attachProjection(it) }
                 c.addOesLayer(model.id, rectDari(model.transform), zIndex = 0, shape = videoShape(model.shape)) { texture ->
@@ -595,6 +607,10 @@ class AppEngine(val context: Context) {
     }
 
     fun setPreset(id: String) {
+        val current = mutableState.value.recordingResolution
+        val target = Presets.cari(id).encoder
+        // Ukuran kanvas tidak bisa berubah di tengah rekaman (encoder & muxer sudah dikonfigurasi).
+        if (pipeline != null && (target.width != current.width || target.height != current.height)) return
         val project = mutableState.value.project.setPreset(id)
         simpan(project)
         val enc = project.activePreset.encoder
@@ -854,15 +870,47 @@ class AppEngine(val context: Context) {
     }
 
     fun setRecordingResolution(res: RecordingResolution) {
-        mutableState.update { it.copy(recordingResolution = res) }
         val s = mutableState.value
+        val p = pipeline
+        // Ukuran kanvas hanya bisa berubah sebelum merekam; saat merekam yang diizinkan hanya fps.
+        if (p != null && (res.width != s.recordingResolution.width || res.height != s.recordingResolution.height)) {
+            return
+        }
+        mutableState.update { it.copy(recordingResolution = res) }
+        val baru = mutableState.value
         compositor?.let { c ->
             c.encoderFps = res.fps
             // PRD 9.2 #5: Pratinjau tetap hemat (<= 30 fps) agar tidak membebani GPU/UI saat encoder 60 fps.
-            c.previewFps = if (s.previewLowPower) 15 else 30
-            if (pipeline == null) {
-                c.resizeCanvas(s.outputWidth, s.outputHeight)
+            c.previewFps = if (baru.previewLowPower) 15 else 30
+            if (p != null) {
+                // Perubahan fps diterapkan lewat laju render; minta keyframe agar batas segmen bersih.
+                p.requestKeyFrame()
+            } else {
+                c.resizeCanvas(baru.outputWidth, baru.outputHeight)
+                terapkanFpsSumber(res.fps)
                 syncProject()
+            }
+        }
+    }
+
+    fun setFrameBlend(enabled: Boolean) {
+        mutableState.update { it.copy(frameBlend = enabled) }
+        compositor?.frameBlendEnabled = enabled
+    }
+
+    /** Samakan fps capture sumber dengan fps keluaran. Hanya dipanggil saat tidak merekam. */
+    private fun terapkanFpsSumber(fps: Int) {
+        synchronized(runtimeLock) {
+            for (runtime in runtimes.values) {
+                when (val src = runtime.source) {
+                    is UvcSource -> if (src.targetFps != fps) {
+                        src.targetFps = fps
+                        if (src.status == SourceStatus.AKTIF) src.reconnect()
+                    }
+
+                    is CameraSource -> src.setTargetFps(fps)
+                    else -> Unit
+                }
             }
         }
     }
