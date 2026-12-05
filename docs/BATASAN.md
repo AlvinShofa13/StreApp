@@ -15,10 +15,11 @@ diam-diam dianggap bug.
   Default mati.
 - **Upscale resolusi tidak disediakan.** 720p ke 1080p hanya menambah beban tanpa detail
   baru; 1080p sudah menjadi opsi keluaran.
-- **Fps capture bergantung sumber.** UVC 60 fps hanya bila format 60 tersedia; kamera
-  lokal 60 fps hanya bila rentang AE perangkat mendukung; rekam layar mengikuti refresh
-  layar. Bila tidak tersedia, sumber tetap 30 fps dan keluaran 60 fps berisi frame duplikat
-  (atau campuran bila Blend 60 aktif).
+- **Fps capture bergantung sumber.** UVC 60 fps hanya bila format 60 tersedia; bila
+  firmware menolak, sumber jatuh ke 30 fps. Kamera lokal 60 fps hanya bila rentang AE
+  perangkat mendukung. Rekam layar mengikuti refresh layar karena MediaProjection tidak
+  menerima parameter fps. Bila 60 fps tidak tersedia, sumber tetap 30 fps dan keluaran
+  60 fps berisi frame duplikat (atau campuran bila Blend 60 aktif).
 - **Pratinjau tetap maksimal 30 fps** sesuai PRD 9.2 #5 untuk menghemat daya. Yang berjalan
   60 fps adalah rekaman dan siaran.
 - **1080p60 bersifat bersyarat per perangkat.** Di Helio G99 hasil uji bisa memaksa 720p60
