@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
 
@@ -46,6 +47,20 @@ class GlCompositor(
 
     @Volatile
     var encoderFps: Int = 30
+
+    /**
+     * Mode Blend 60: saat sumber hanya 30 fps, tick keluaran yang tidak mendapat frame baru
+     * memakai campuran dua frame asli terakhir. Default mati; hanya memengaruhi output encoder,
+     * bukan preview.
+     */
+    @Volatile
+    var frameBlendEnabled: Boolean = false
+
+    private var blendWasEnabled = false
+    private val frameSerial = AtomicLong(0)
+    private val blendState = FrameBlendState()
+    private var blendProgram: BlendProgram? = null
+    private val blendTargets = arrayOfNulls<FboTarget>(2)
 
     private val thread = HandlerThread("SP-GlCompositorThread")
     private lateinit var handler: Handler
@@ -102,7 +117,13 @@ class GlCompositor(
                     }
                 }
                 if (dueEncoder) {
-                    renderKe(core, encoderEglSurface, canvasWidth, canvasHeight)
+                    if (frameBlendEnabled) {
+                        if (adaAnimasiWaktu()) frameSerial.incrementAndGet()
+                        renderBlendKe(core, encoderEglSurface)
+                    } else {
+                        blendWasEnabled = false
+                        renderKe(core, encoderEglSurface, canvasWidth, canvasHeight)
+                    }
                     nextEncoderNs = if (nextEncoderNs == 0L || now - nextEncoderNs > encoderIntervalNs * 2) {
                         now + encoderIntervalNs
                     } else {
@@ -372,18 +393,29 @@ class GlCompositor(
     }
 
     private fun perbaruiTekstur() {
+        var adaFrameBaru = false
         for (layer in layers.values) {
             if (!layer.isVisible || layer.type != LayerType.OES_TEXTURE) continue
             val st = layer.surfaceTexture ?: continue
             try {
                 st.updateTexImage()
+                val timestamp = st.timestamp
+                if (timestamp != layer.lastFrameTimestamp) {
+                    layer.lastFrameTimestamp = timestamp
+                    adaFrameBaru = true
+                }
                 st.getTransformMatrix(layer.stMatrix)
                 applyTransformAdjustments(layer)
             } catch (_: Throwable) {
                 // Sumber belum mengirim frame baru.
             }
         }
+        if (adaFrameBaru) frameSerial.incrementAndGet()
     }
+
+    /** Layer pola uji dan transisi pudar berubah tiap tick tanpa SurfaceTexture. */
+    private fun adaAnimasiWaktu(): Boolean =
+        fadeDurationNs > 0L || layers.values.any { it.isVisible && it.type == LayerType.COLOR_BARS }
 
     private fun renderKe(core: EglCore, surface: EGLSurface, lebar: Int, tinggi: Int) {
         core.makeCurrent(surface)
@@ -397,6 +429,51 @@ class GlCompositor(
         if (!core.swapBuffers(surface)) {
             Log.w(TAG, "eglSwapBuffers gagal")
         }
+    }
+
+    /**
+     * Jalur encoder saat Blend 60 aktif: komposisi dirender ke framebuffer offscreen hanya
+     * saat ada frame sumber baru, lalu tick duplikat mengeluarkan campuran dua frame asli.
+     * Tidak ada salinan ke CPU dan tidak ada alokasi per frame.
+     */
+    private fun renderBlendKe(core: EglCore, surface: EGLSurface) {
+        core.makeCurrent(surface)
+        if (!blendWasEnabled) {
+            blendWasEnabled = true
+            blendState.reset()
+        }
+        val frame = blendState.onTick(frameSerial.get())
+        if (frame.newFrame) {
+            val target = targetUntuk(frame.writeBuffer)
+            target.bind()
+            GLES30.glViewport(0, 0, canvasWidth, canvasHeight)
+            drawLayers((SystemClock.elapsedRealtime() - startTimeMs) / 1000f)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        }
+
+        GLES30.glViewport(0, 0, canvasWidth, canvasHeight)
+        val current = targetUntuk(frame.currentBuffer)
+        val previous = targetUntuk(frame.previousBuffer)
+        if (current.textureId == 0 || previous.textureId == 0) {
+            // Alokasi GPU gagal: keluarkan komposisi langsung agar rekaman tetap berjalan.
+            blendWasEnabled = false
+            drawLayers((SystemClock.elapsedRealtime() - startTimeMs) / 1000f)
+        } else {
+            val program = blendProgram ?: BlendProgram().also { blendProgram = it }
+            program.draw(previous.textureId, current.textureId, frame.mix)
+        }
+
+        val pts = SystemClock.elapsedRealtimeNanos() - encoderBaseNs
+        EGLExt.eglPresentationTimeANDROID(core.eglDisplay, surface, pts)
+        if (!core.swapBuffers(surface)) {
+            Log.w(TAG, "eglSwapBuffers gagal")
+        }
+    }
+
+    private fun targetUntuk(index: Int): FboTarget {
+        val target = blendTargets[index] ?: FboTarget().also { blendTargets[index] = it }
+        target.ensureSize(canvasWidth, canvasHeight)
+        return target
     }
 
     private fun drawLayers(timeSec: Float) {
@@ -481,6 +558,14 @@ class GlCompositor(
             colorBarProgram?.release()
             bitmapProgram?.release()
             solidProgram?.release()
+            blendProgram?.release()
+            blendProgram = null
+            for (i in blendTargets.indices) {
+                blendTargets[i]?.release()
+                blendTargets[i] = null
+            }
+            blendWasEnabled = false
+            blendState.reset()
             for (layer in layers.values) {
                 layer.surfaceTexture?.release()
                 if (layer.textureId != 0) {
