@@ -29,6 +29,9 @@ class UvcSource(context: Context, override val name: String) : Source {
     override var statusListener: Source.StatusListener? = null
     override var frameSink: FrameSink? = null
 
+    /** Fps capture yang diminta; dipakai saat kamera dibuka. Ubah sebelum start/reconnect. */
+    var targetFps: Int = UvcFormat.FPS_DEFAULT
+
     /** Penerima catatan langkah; untuk diagnostik. */
     var log: ((String) -> Unit)? = null
 
@@ -100,10 +103,21 @@ class UvcSource(context: Context, override val name: String) : Source {
                 if (!running) return
                 try {
                     cameraOpen = true
-                    val size = UvcFormat.pilih(h.supportedSizeList.orEmpty())
+                    val sizes = h.supportedSizeList.orEmpty()
+                    val size = UvcFormat.pilih(sizes, targetFps)?.let { dipilih ->
+                        try {
+                            h.setPreviewSize(dipilih)
+                            dipilih
+                        } catch (e: IllegalArgumentException) {
+                            // Firmware bisa menolak fps yang terdaftar; jatuh ke 30 fps agar sumber tetap hidup.
+                            val cadangan = UvcFormat.pilih(sizes, UvcFormat.FPS_DEFAULT) ?: throw e
+                            h.setPreviewSize(cadangan)
+                            catat("UVC: fps $targetFps ditolak, pakai ${cadangan.fps} fps")
+                            cadangan
+                        }
+                    }
                     activeSize = size?.let { PreviewSize(it.width, it.height, it.fps) }
                     catat("UVC: camera open ${size ?: "ukuran bawaan"}")
-                    if (size != null) h.setPreviewSize(size)
                     h.startPreview()
                     preview?.let {
                         val w = size?.width ?: 1280

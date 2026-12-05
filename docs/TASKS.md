@@ -116,6 +116,12 @@ Format laporan angka dari saya ke agen: perangkat, profil, fps aktual, drop fram
 - Selesai bila: rekaman 60 menit tidak dimatikan sistem dengan layar mati dan aplikasi di latar belakang.
 - Diuji oleh: Saya.
 
+### T4.5 Output 60 fps dan konfigurasi realtime
+- Ambil 60 fps asli dari UVC dan kamera bila tersedia, sediakan Blend 60 opt-in untuk sumber 30 fps, dan terapkan fps/preset/bitrate/pratinjau saat merekam tanpa menghentikan rekaman. Resolusi dan orientasi tetap terkunci.
+- Selesai bila: unit test `FrameBlendStateTest` dan `UvcFormatTest` lulus, `assembleDebug` sukses, dan angka fps sumber/keluaran, drop frame, CPU, suhu, serta memori tercatat di `docs/HASIL_UJI.md`.
+- Diuji oleh: Agen (build dan unit test), Saya (perangkat).
+- Batasan yang disepakati dicatat di `docs/BATASAN.md`.
+
 ---
 
 ## Tahap 5. Mode dua ponsel

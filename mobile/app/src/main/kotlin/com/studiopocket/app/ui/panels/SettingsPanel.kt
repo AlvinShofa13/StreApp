@@ -80,6 +80,7 @@ fun SettingsPanel(
     modifier: Modifier = Modifier,
 ) {
     val activeSources = state.project.activeScene?.sources.orEmpty().filter { it.visible }
+    val currentRes = state.recordingResolution
     val loadEstimate = remember(activeSources, state.recordingResolution) {
         LoadEstimator.estimasi(
             jumlahUvc = activeSources.count { it.type == SourceType.UVC },
@@ -163,10 +164,14 @@ fun SettingsPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     presets.forEach { (presetId, labelRes) ->
+                        val preset = Presets.cari(presetId)
+                        // Saat merekam, preset hanya boleh diganti bila ukuran kanvas tetap sama.
+                        val boleh = !state.recording ||
+                            (preset.encoder.width == currentRes.width && preset.encoder.height == currentRes.height)
                         FilterChip(
                             selected = state.project.activePresetId == presetId,
-                            onClick = { if (!state.recording) engine.setPreset(presetId) },
-                            enabled = !state.recording,
+                            onClick = { if (boleh) engine.setPreset(presetId) },
+                            enabled = boleh,
                             label = { Text(stringResource(labelRes), fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Color(0xFFE7EFF8),
@@ -191,28 +196,30 @@ fun SettingsPanel(
                     color = Aksen,
                 )
                 RecordingResolution.entries.forEach { res ->
+                    // Saat merekam hanya fps yang boleh berubah; ukuran kanvas tetap.
+                    val boleh = !state.recording || (res.width == currentRes.width && res.height == currentRes.height)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .selectable(
                                 selected = state.recordingResolution == res,
-                                enabled = !state.recording,
-                                onClick = { engine.setRecordingResolution(res) },
+                                enabled = boleh,
+                                onClick = { if (boleh) engine.setRecordingResolution(res) },
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = state.recordingResolution == res,
-                            enabled = !state.recording,
-                            onClick = { engine.setRecordingResolution(res) },
+                            enabled = boleh,
+                            onClick = { if (boleh) engine.setRecordingResolution(res) },
                             colors = RadioButtonDefaults.colors(selectedColor = Aksen),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(res.labelRes),
                             fontSize = 13.sp,
-                            color = if (state.recording) TeksSekunder else Teks,
+                            color = if (boleh) Teks else TeksSekunder,
                         )
                     }
                 }
@@ -302,6 +309,31 @@ fun SettingsPanel(
                         onCheckedChange = { engine.setPreviewLowPower(it) },
                     )
                 }
+
+                // Blend 60: penyisipan frame untuk sumber 30 fps (opsional, default mati)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_frame_blend),
+                        fontSize = 13.sp,
+                        color = Teks,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.frameBlend,
+                        onCheckedChange = { engine.setFrameBlend(it) },
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.settings_frame_blend_hint),
+                    fontSize = 11.sp,
+                    color = TeksSekunder,
+                )
             }
         }
 

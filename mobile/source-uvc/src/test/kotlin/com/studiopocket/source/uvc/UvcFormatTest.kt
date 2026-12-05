@@ -41,6 +41,43 @@ class UvcFormatTest {
     }
 
     @Test
+    fun memilih1080p60SaatTarget60() {
+        val hasil = UvcFormat.pilih(
+            listOf(
+                ukuran(mjpeg, 1280, 720, 60, 60),
+                ukuran(mjpeg, 1920, 1080, 60, 60),
+                ukuran(mjpeg, 1920, 1080, 30, 30),
+            ),
+            targetFps = 60,
+        )
+        assertEquals(1920, hasil?.width)
+        assertEquals(60, hasil?.fps)
+    }
+
+    @Test
+    fun memilih60WalauResolusiLebihRendah() {
+        val hasil = UvcFormat.pilih(
+            listOf(
+                ukuran(mjpeg, 1920, 1080, 30, 30),
+                ukuran(mjpeg, 1280, 720, 60, 60),
+            ),
+            targetFps = 60,
+        )
+        assertEquals(1280, hasil?.width)
+        assertEquals(60, hasil?.fps)
+    }
+
+    @Test
+    fun target60JatuhKe30BilaTidakAda60() {
+        val hasil = UvcFormat.pilih(
+            listOf(ukuran(mjpeg, 1920, 1080, 30, 30)),
+            targetFps = 60,
+        )
+        assertEquals(1920, hasil?.width)
+        assertEquals(30, hasil?.fps)
+    }
+
+    @Test
     fun memakaiFps30WalauDefault60() {
         val hasil = UvcFormat.pilih(listOf(ukuran(mjpeg, 1920, 1080, 60, 30, 60)))
         assertEquals(30, hasil?.fps)

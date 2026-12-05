@@ -81,6 +81,7 @@ data class EngineState(
     val storageOption: StorageOption = StorageOption.MOVIES,
     val sourceMode: SourceMode = SourceMode.ALL,
     val recordingResolution: RecordingResolution = RecordingResolution.RES_720P_30,
+    val frameBlend: Boolean = false,
     val canvasPortrait: Boolean = false,
     val previewEnabled: Boolean = true,
     val previewLowPower: Boolean = false,

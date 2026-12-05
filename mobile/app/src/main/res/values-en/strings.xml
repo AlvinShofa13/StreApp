@@ -255,7 +255,9 @@
     <string name="transition_cut">Cut</string>
     <string name="transition_fade">Fade 0.3s</string>
     <string name="settings_preview_power">Low-Power Preview (15 fps)</string>
-    <string name="settings_locked_recording">Stop recording to change resolution or orientation.</string>
+    <string name="settings_frame_blend">Blend 60 (Smooth)</string>
+    <string name="settings_frame_blend_hint">Inserts blended frames so 30 fps motion looks smoother at 60 fps output. Expect ghosting on fast motion; heat and file size increase. Off by default.</string>
+    <string name="settings_locked_recording">Resolution and orientation are locked while recording. FPS, preset, and bitrate can still be changed.</string>
     <string name="storage_movies">Movies Folder (Primary)</string>
     <string name="storage_downloads">Downloads Folder</string>
     <string name="storage_dcim">DCIM / Camera Folder</string>

@@ -30,6 +30,9 @@ class CompositorLayer(
 ) {
     val stMatrix = FloatArray(16)
 
+    /** Timestamp SurfaceTexture saat terakhir dipakai; untuk mendeteksi frame baru. */
+    var lastFrameTimestamp: Long = 0L
+
     init {
         setIdentityMatrix(stMatrix)
     }

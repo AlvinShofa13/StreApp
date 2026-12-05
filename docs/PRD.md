@@ -169,7 +169,7 @@ Live streaming ke YouTube, Twitch, dan TikTok masuk 1.0 selama bisa dijalankan t
 - FR-10.1 Mengirim siaran lewat RTMP atau RTMPS langsung ke server ingest platform, tanpa server perantara dan tanpa biaya.
 - FR-10.2 Template per platform (YouTube, Twitch, TikTok) berisi alamat server dan saran bitrate. Pengguna dapat menyimpan lebih dari satu profil akun per platform (misalnya dua akun TikTok), masing-masing dengan stream key sendiri, dan memilih profil yang dipakai sebelum mulai siaran.
 - FR-10.3 Siaran dan rekaman lokal berjalan bersamaan dari satu hasil encode, sehingga beban tidak berlipat. Encoder kedua dengan bitrate berbeda hanya opsi P1 bila beban memungkinkan.
-- FR-10.4 Batas kualitas siaran 1080p 30 fps; default 720p 30 fps pada perangkat acuan.
+- FR-10.4 Batas kualitas siaran 1080p 60 fps bila perangkat dan jaringan mampu; default 720p 30 fps pada perangkat acuan. Siaran 60 fps memakai encoder yang sama dengan rekaman dan tunduk pada bitrate adaptif.
 - FR-10.5 Bitrate adaptif: turun otomatis saat jaringan lambat dan naik kembali saat stabil.
 - FR-10.6 Sambung ulang otomatis hingga 60 detik tanpa menghentikan rekaman lokal.
 - FR-10.7 Panel siaran menampilkan status (menyiarkan, menyambung ulang), bitrate aktual, dropped frame, dan durasi.
@@ -381,6 +381,7 @@ Dihindari: SDK berbayar, pustaka iklan atau analitik pihak ketiga, dan build FFm
 | Model bisnis | Gratis, untuk pemakaian pribadi, semua komponen gratis, tanpa watermark | Bagian 1, 3, dan 9.6 |
 | Resolusi maksimal | 1080p cukup | 4K masuk Non-Tujuan |
 | Live streaming di 1.0 | Ya untuk YouTube, TikTok, dan Twitch bila bisa tanpa layanan berbayar; bila tidak, boleh ditunda | Bagian 7.10 dan roadmap |
+| Siaran 60 fps | Ya, termasuk 1080p 60 fps secara bersyarat; default 720p 30 fps | FR-10.4 dan bagian 9.1 |
 | Jumlah Camera Node | 2 sampai 3 | FR-6.8 |
 | Perangkat acuan | Android 12, Exynos 9825, Helio G99, RAM 4 GB | Bagian 5 dan 9.1 |
 | Fitur chat langsung | Dilihat sendiri oleh pengguna, tidak ikut terekam atau tersiar | Bagian 7.11 dan 8.3 |

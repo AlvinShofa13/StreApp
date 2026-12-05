@@ -255,7 +255,9 @@
     <string name="transition_cut">Potong Langsung</string>
     <string name="transition_fade">Pudar 0,3 dtk</string>
     <string name="settings_preview_power">Pratinjau Hemat Daya (15 fps)</string>
-    <string name="settings_locked_recording">Hentikan rekaman untuk mengubah resolusi atau orientasi.</string>
+    <string name="settings_frame_blend">Blend 60 (Halus)</string>
+    <string name="settings_frame_blend_hint">Menyisipkan frame campuran agar gerak 30 fps terlihat lebih halus pada keluaran 60 fps. Ada bayangan ganda pada gerakan cepat; beban panas dan ukuran file bertambah. Default mati.</string>
+    <string name="settings_locked_recording">Resolusi dan orientasi terkunci selama merekam. FPS, preset, dan bitrate tetap bisa diubah.</string>
     <string name="storage_movies">Folder Movies (Utama)</string>
     <string name="storage_downloads">Folder Unduhan (Downloads)</string>
     <string name="storage_dcim">Folder DCIM / Kamera</string>

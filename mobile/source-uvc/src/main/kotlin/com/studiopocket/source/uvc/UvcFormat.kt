@@ -5,14 +5,16 @@ import com.serenegiant.usb.UVCCamera
 
 /** Pemilihan ukuran preview. Murni, agar bisa diuji tanpa perangkat. */
 internal object UvcFormat {
-    const val FPS = 30
+    const val FPS_DEFAULT = 30
+    const val FPS_TINGGI = 60
 
     /**
-     * Urutan: 1080p30, 720p30, lalu resolusi terbesar pada 30 fps.
-     * MJPEG didahulukan karena YUYV 1080p tidak muat di bandwidth USB 2.0.
+     * Urutan: resolusi terbaik (1080p, lalu 720p) pada fps target, utamakan MJPEG karena
+     * YUYV 1080p tidak muat di bandwidth USB 2.0.
+     * Bila target tidak tersedia, jatuh ke format lain; fps hasil menyesuaikan format nyata.
      */
-    fun pilih(sizes: List<Size>): Size? {
-        val cocok = sizes.filter { it.fps == FPS || it.fpsList?.contains(FPS) == true }
+    fun pilih(sizes: List<Size>, targetFps: Int = FPS_DEFAULT): Size? {
+        val cocok = sizes.filter { it.fps == targetFps || it.fpsList?.contains(targetFps) == true }
         val kandidat = cocok.ifEmpty { sizes }
         val terbaik = kandidat.minWithOrNull(
             compareBy<Size> { kelas(it) }
@@ -20,7 +22,7 @@ internal object UvcFormat {
                 .thenBy { if (it.type == UVCCamera.UVC_VS_FRAME_MJPEG) 0 else 1 }
                 .thenByDescending { it.fps },
         ) ?: return null
-        return terbaik.clone().apply { fps = if (cocok.isNotEmpty()) FPS else terbaik.fps }
+        return terbaik.clone().apply { fps = if (cocok.isNotEmpty()) targetFps else terbaik.fps }
     }
 
     private fun kelas(s: Size): Int = when {
