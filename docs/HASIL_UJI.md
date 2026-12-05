@@ -36,9 +36,11 @@ Yang perlu dicatat saat uji web:
 
 1. Pilih profil 1080p60 atau 720p60, lalu tambahkan capture card. Cek `stats.actualFps`
    di overlay debug dan fps di `video.getVideoTracks()[0].getSettings().frameRate`.
-2. Rekam game bergerak cepat: tanpa Blend 60 harus terlihat 60 fps nyata, bukan 30 ganda.
-3. Nyalakan Blend 60 dengan sumber 30 fps: periksa ghosting dan penurunan fps.
-4. Pastikan mode hemat pratinjau (15 fps) dimatikan saat merekam 60 fps.
+2. Ulangi dengan capture card sudah terpasang lalu ganti profil 30 ke 60 dan sebaliknya:
+   gambar harus muncul lagi dalam beberapa detik di mode yang didukung.
+3. Rekam game bergerak cepat: tanpa Blend 60 harus terlihat 60 fps nyata, bukan 30 ganda.
+4. Nyalakan Blend 60 dengan sumber 30 fps: periksa ghosting dan penurunan fps.
+5. Pastikan mode hemat pratinjau (15 fps) dimatikan saat merekam 60 fps.
 
 ## Hasil sebelumnya
 
