@@ -286,37 +286,45 @@ export function useStudio() {
     const sizes = [
       { w: outputWidth.value, h: outputHeight.value },
       { w: 1280, h: 720 },
-    ]
+    ].filter((s, i, a) => a.findIndex((x) => x.w === s.w && x.h === s.h) === i)
     const idPart = deviceId ? { deviceId: { exact: deviceId } } : {}
     let lastError: unknown = null
-    for (const withFps of fps > 30 ? [true, false] : [true]) {
+    for (const withFps of [true, false]) {
       for (const size of sizes) {
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              ...idPart,
-              width: { ideal: size.w },
-              height: { ideal: size.h },
-              ...(withFps ? { frameRate: { ideal: fps } } : {}),
+          const stream = await getUserMediaTimeout(
+            {
+              video: {
+                ...idPart,
+                width: { ideal: size.w },
+                height: { ideal: size.h },
+                ...(withFps ? { frameRate: { ideal: fps } } : {}),
+              },
+              audio: false,
             },
-            audio: false,
-          })
-          const video = document.createElement('video')
-          video.srcObject = stream
-          video.muted = true
-          video.playsInline = true
-          let dapatFrame = false
-          try {
-            await video.play()
-            dapatFrame = await tungguFramePertama(video)
-          } catch {
-            dapatFrame = false
-          }
+            3500,
+          )
           const actual = stream.getVideoTracks()[0]?.getSettings().frameRate ?? 0
-          if (!dapatFrame || (withFps && fps > 30 && actual > 0 && actual < 40)) {
+          if (withFps && fps > 30 && actual > 0 && actual < 40) {
+            // Mode 60 tidak tercapai di ukuran ini; coba ukuran berikutnya.
             stream.getTracks().forEach((t) => t.stop())
-            lastError = new Error(dapatFrame ? `Perangkat memberi ${actual} fps` : 'Tidak ada frame dari perangkat')
+            lastError = new Error(`Perangkat memberi ${actual} fps`)
             continue
+          }
+          const video = siapkanVideo(stream)
+          if (withFps) {
+            const dapatFrame = await video
+              .play()
+              .then(() => tungguFramePertama(video))
+              .catch(() => false)
+            if (!dapatFrame) {
+              stream.getTracks().forEach((t) => t.stop())
+              video.remove()
+              lastError = new Error('Tidak ada frame dari perangkat')
+              continue
+            }
+          } else {
+            await video.play().catch(() => undefined)
           }
           return { stream, video }
         } catch (e) {
@@ -329,48 +337,138 @@ export function useStudio() {
       : new Error('Kamera/capture card tidak bisa dibuka.')
   }
 
-  /** Tunggu frame pertama; kartu yang mengaku 60 fps tetapi tidak mengirim frame akan ditolak. */
-  function tungguFramePertama(video: HTMLVideoElement): Promise<boolean> {
-    return new Promise((resolve) => {
-      const mulai = performance.now()
-      const cek = () => {
-        if (video.readyState >= 2 && video.videoWidth > 0) {
-          resolve(true)
-        } else if (performance.now() - mulai > 1500) {
-          resolve(false)
-        } else {
-          window.setTimeout(cek, 100)
-        }
-      }
-      cek()
+  /** getUserMedia bisa menggantung pada mode UVC yang tidak didukung; batasi waktunya. */
+  function getUserMediaTimeout(
+    constraints: MediaStreamConstraints,
+    ms: number,
+  ): Promise<MediaStream> {
+    return new Promise<MediaStream>((resolve, reject) => {
+      let selesai = false
+      const timer = window.setTimeout(() => {
+        if (selesai) return
+        selesai = true
+        reject(new Error('Perangkat tidak merespons'))
+      }, ms)
+      navigator.mediaDevices.getUserMedia(constraints).then(
+        (stream) => {
+          if (selesai) {
+            stream.getTracks().forEach((t) => t.stop())
+            return
+          }
+          selesai = true
+          window.clearTimeout(timer)
+          resolve(stream)
+        },
+        (e) => {
+          if (selesai) return
+          selesai = true
+          window.clearTimeout(timer)
+          reject(e)
+        },
+      )
     })
   }
 
+  function siapkanVideo(stream: MediaStream): HTMLVideoElement {
+    const video = document.createElement('video')
+    video.srcObject = stream
+    video.muted = true
+    video.playsInline = true
+    // Tetap di DOM (tak terlihat): sebagian browser berhenti decode video yang dilepas dari dokumen.
+    video.style.cssText =
+      'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;'
+    document.body.appendChild(video)
+    return video
+  }
+
+  /** Catat mode nyata capture card agar mudah diperiksa di console saat laporan masalah. */
+  function catatModeCapture(stream: MediaStream): void {
+    const s = stream.getVideoTracks()[0]?.getSettings()
+    if (s) console.info(`[StreApp] capture ${s.width}x${s.height} @ ${s.frameRate ?? '?'} fps`)
+  }
+
+  /**
+   * Tunggu frame yang benar-benar ditampilkan. readyState saja bisa bernilai 2
+   * pada mode UVC rusak yang tidak pernah mengirim frame.
+   */
+  function tungguFramePertama(video: HTMLVideoElement): Promise<boolean> {
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+    if (typeof v.requestVideoFrameCallback === 'function') {
+      return new Promise((resolve) => {
+        let selesai = false
+        const timer = window.setTimeout(() => {
+          if (selesai) return
+          selesai = true
+          resolve(false)
+        }, 1500)
+        v.requestVideoFrameCallback!(() => {
+          if (selesai) return
+          selesai = true
+          window.clearTimeout(timer)
+          resolve(true)
+        })
+      })
+    }
+    const awal = video.currentTime
+    return new Promise((resolve) => {
+      const mulai = performance.now()
+      const cek = () => {
+        if (video.currentTime > awal && video.readyState >= 2) resolve(true)
+        else if (performance.now() - mulai > 1500) resolve(false)
+        else window.setTimeout(cek, 50)
+      }
+      window.setTimeout(cek, 50)
+    })
+  }
+
+  // Ubah profil bisa memicu beberapa pembukaan berurutan; jalankan satu per satu.
+  let reopenChain: Promise<unknown> = Promise.resolve()
+
+  function reopenCaptureSources(fps: number): void {
+    reopenChain = reopenChain.catch(() => undefined).then(() => bukaUlangCapture(fps))
+  }
+
   /** Buka ulang capture card aktif agar mode fps/ukuran baru benar-benar dipakai. */
-  async function reopenCaptureSources(fps: number): Promise<void> {
+  async function bukaUlangCapture(fps: number): Promise<void> {
     for (const scene of project.value.scenes) {
       for (const src of scene.sources) {
-        if (src.type !== 'CAMERA' || !src.deviceId) continue
+        if (src.type !== 'CAMERA') continue
         const rt = compositor.getRuntime(src.id)
         if (!rt?.stream) continue
+        const idAktif = rt.stream.getVideoTracks()[0]?.getSettings().deviceId || src.deviceId
+        if (!idAktif) continue
+        if (src.deviceId !== idAktif) {
+          src.deviceId = idAktif
+          saveProject()
+        }
         const pakai = (stream: MediaStream, video: HTMLVideoElement) => {
           stream.getVideoTracks()[0]?.addEventListener('ended', () => {
             sourceStatuses[src.id] = 'DISCONNECTED'
           })
           compositor.setRuntime(src.id, { sourceId: src.id, video, stream })
           sourceStatuses[src.id] = 'ACTIVE'
+          catatModeCapture(stream)
         }
         // Lepas dulu: sebagian capture card di Windows tidak bisa dibuka dua kali.
         rt.stream.getTracks().forEach((t) => t.stop())
+        await new Promise((r) => window.setTimeout(r, 350))
         try {
-          const { stream, video } = await openCaptureStream(src.deviceId, fps)
+          const { stream, video } = await openCaptureStream(idAktif, fps)
           pakai(stream, video)
+          const actual = stream.getVideoTracks()[0]?.getSettings().frameRate ?? 0
+          if (fps > 30 && actual > 0 && actual < 40) {
+            errorMessage.value =
+              'Capture card tidak mendukung 60 fps pada mode ini; keluaran memakai fps yang tersedia.'
+          }
         } catch {
           try {
-            const { stream, video } = await openCaptureStream(src.deviceId, 30)
+            const { stream, video } = await openCaptureStream(idAktif, 30)
             pakai(stream, video)
+            errorMessage.value =
+              'Mode 60 fps tidak bisa dibuka. Capture card kembali ke mode yang didukung.'
           } catch {
-            // Perangkat sibuk; pengguna bisa mencabut dan menambah ulang sumbernya.
+            errorMessage.value =
+              'Capture card tidak bisa dibuka ulang. Cabut lalu colok ulang, atau pilih profil 30 fps.'
           }
         }
       }
@@ -406,6 +504,7 @@ export function useStudio() {
 
       compositor.setRuntime(id, { sourceId: id, video, stream })
       sourceStatuses[id] = 'ACTIVE'
+      catatModeCapture(stream)
       scene.sources.push(source)
       selectedSourceId.value = id
       saveProject()
