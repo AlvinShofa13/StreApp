@@ -38,6 +38,8 @@ Yang perlu dicatat saat uji web:
    di overlay debug dan fps di `video.getVideoTracks()[0].getSettings().frameRate`.
 2. Ulangi dengan capture card sudah terpasang lalu ganti profil 30 ke 60 dan sebaliknya:
    gambar harus muncul lagi dalam beberapa detik di mode yang didukung.
+3. Catat baris `[StreApp] capture <lebar>x<tinggi> @ <fps> fps` dari console browser;
+   baris ini menunjukkan mode nyata yang dipakai capture card.
 3. Rekam game bergerak cepat: tanpa Blend 60 harus terlihat 60 fps nyata, bukan 30 ganda.
 4. Nyalakan Blend 60 dengan sumber 30 fps: periksa ghosting dan penurunan fps.
 5. Pastikan mode hemat pratinjau (15 fps) dimatikan saat merekam 60 fps.
