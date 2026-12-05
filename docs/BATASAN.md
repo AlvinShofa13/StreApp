@@ -40,6 +40,20 @@ diam-diam dianggap bug.
   siaran menuntut uplink sekitar dua kali lipat dan tetap dibatasi bitrate preset serta
   bitrate adaptif.
 
+## Web
+
+- **Capture card 60 fps bergantung browser dan perangkat.** Web meminta `frameRate` ideal
+  sesuai profil (maksimal 60). Chrome biasanya memberi format terdekat yang didukung;
+  bila capture card atau driver hanya mengirim 30 fps, keluaran tetap 30 fps nyata.
+- **Blend 60 di web memakai Canvas2D (CPU), bukan GPU zero-copy.** Untuk sumber 30 fps,
+  tick duplikat mencampur dua frame terakhir. Biaya satu salinan dan satu gambar penuh per
+  tick; 720p aman, 1080p60 bisa menurunkan fps di laptop kelas bawah. Default mati.
+- **Resolusi, orientasi, dan bitrate terkunci saat merekam** karena `MediaRecorder` tidak
+  bisa mengubah bitrate di tengah rekaman. Berbeda dari Android yang bisa mengubah bitrate
+  dan fps tanpa menghentikan rekaman.
+- **Web tidak menyiarkan RTMP.** Tanpa server relay, web hanya merekam lokal, proyektor
+  multi-layar, dan chat. Siaran langsung tetap hanya di aplikasi Android.
+
 ## Lain-lain
 
 - Audio internal ponsel bergantung izin aplikasi sumber (batasan Android 10+).
