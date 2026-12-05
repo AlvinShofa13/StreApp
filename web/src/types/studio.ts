@@ -54,6 +54,7 @@ export interface Project {
   activePresetId: PresetOption['id']
   resolutionId: string
   canvasPortrait: boolean
+  frameBlend: boolean
   transition: SceneTransition
   transitionMs: number
 }
@@ -152,6 +153,7 @@ export function createDefaultProject(): Project {
     activePresetId: 'hemat',
     resolutionId: '720p30',
     canvasPortrait: false,
+    frameBlend: false,
     transition: 'FADE',
     transitionMs: 300,
   }

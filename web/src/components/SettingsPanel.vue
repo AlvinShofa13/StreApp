@@ -33,6 +33,7 @@ const emit = defineEmits<{
   (e: 'set-portrait', portrait: boolean): void
   (e: 'set-transition', t: SceneTransition): void
   (e: 'set-low-power', val: boolean): void
+  (e: 'set-frame-blend', val: boolean): void
   (e: 'detect-screens'): void
   (e: 'select-screen', id: string): void
   (e: 'open-projector'): void
@@ -203,6 +204,20 @@ function loadAlertClass(): string {
           @change="emit('set-low-power', ($event.target as HTMLInputElement).checked)"
         />
       </label>
+
+      <div class="divider"></div>
+      <label class="row-between" style="cursor: pointer; font-size: 13px">
+        <span>Blend 60 (Halus)</span>
+        <input
+          type="checkbox"
+          :checked="project.frameBlend"
+          @change="emit('set-frame-blend', ($event.target as HTMLInputElement).checked)"
+        />
+      </label>
+      <p class="hint-text" style="margin-top: 6px">
+        Menyisipkan campuran dua frame terakhir pada keluaran 60 fps untuk sumber 30 fps.
+        Ada bayangan ganda pada gerakan cepat dan beban CPU naik. Default mati.
+      </p>
     </div>
 
     <!-- Pengaturan Layar Pratinjau (Multi-Monitor) -->

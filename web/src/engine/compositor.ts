@@ -30,6 +30,11 @@ export class CanvasCompositor {
   private targetFps = 30
   private previewEnabled = true
   private previewLowPower = false
+  private frameBlendEnabled = false
+  private blendTargets: Array<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }> = []
+  private blendIndex = 0
+  private blendHasFrame = false
+  private lastVideoTimes = new Map<string, number>()
 
   private layersProvider: () => SceneSource[] = () => []
   private runtimes = new Map<string, VideoLayerRuntime>()
@@ -104,11 +109,37 @@ export class CanvasCompositor {
     if (width <= 0 || height <= 0) return
     this.canvas.width = width
     this.canvas.height = height
+    this.blendTargets = []
+    this.blendHasFrame = false
   }
 
   setFps(fps: number): void {
     this.targetFps = Math.min(60, Math.max(15, fps))
     this.expectedFrameMs = 1000 / this.targetFps
+  }
+
+  /**
+   * Blend 60: saat aktif, tick yang tidak mendapat frame video baru mengeluarkan
+   * campuran 50:50 dua frame terakhir. Hanya untuk sumber 30 fps; ada bayangan ganda.
+   */
+  setFrameBlend(enabled: boolean): void {
+    this.frameBlendEnabled = enabled
+    if (!enabled) {
+      this.blendHasFrame = false
+    }
+  }
+
+  /** Minta kamera/capture card yang sudah aktif mengirim fps baru tanpa dibuka ulang. */
+  applyCaptureFps(fps: number): void {
+    const constraints: MediaTrackConstraints = { frameRate: { ideal: fps, max: 60 } }
+    for (const rt of this.runtimes.values()) {
+      const media = rt.video?.srcObject as MediaStream | null
+      media?.getVideoTracks().forEach((track) => {
+        void track.applyConstraints(constraints).catch(() => {
+          // Browser bisa menolak; sumber tetap memakai fps lamanya.
+        })
+      })
+    }
   }
 
   setPreviewOptions(enabled: boolean, lowPower: boolean): void {
@@ -199,16 +230,64 @@ export class CanvasCompositor {
   }
 
   private renderFrame(nowMs: number): void {
-    const ctx = this.ctx
+    if (!this.frameBlendEnabled) {
+      this.blendHasFrame = false
+      this.drawComposition(this.ctx, nowMs)
+      return
+    }
+
+    const sources = this.layersProvider()
+    const adaVideo = sources.some((s) => s.visible && this.runtimes.get(s.id)?.video)
+    const animasiWaktu =
+      this.fadeDurationMs > 0 || sources.some((s) => s.visible && s.type === 'TEST')
+
+    // Tanpa video atau saat ada animasi waktu, render apa adanya tiap tick.
+    if (!adaVideo || animasiWaktu) {
+      this.blendHasFrame = false
+      this.drawComposition(this.ctx, nowMs)
+      return
+    }
+
+    const newVideoFrame = this.hasNewVideoFrame(sources)
+    if (newVideoFrame || !this.blendHasFrame) {
+      const write = this.blendHasFrame ? 1 - this.blendIndex : 0
+      const target = this.ensureBlendTarget(write)
+      if (!target) {
+        this.drawComposition(this.ctx, nowMs)
+        return
+      }
+      this.drawComposition(target.ctx, nowMs)
+      if (!this.blendHasFrame) {
+        // Frame pertama disalin ke buffer lain agar campuran pertama tidak menggelap.
+        this.ensureBlendTarget(1 - write)?.ctx.drawImage(target.canvas, 0, 0)
+      }
+      this.blendIndex = write
+      this.blendHasFrame = true
+      this.ctx.globalAlpha = 1
+      this.ctx.drawImage(target.canvas, 0, 0)
+      return
+    }
+
+    // Tick duplikat: campuran 50:50 dua frame asli terakhir.
+    const cur = this.blendTargets[this.blendIndex]
+    const prev = this.blendTargets[1 - this.blendIndex]
+    if (!cur || !prev) {
+      this.drawComposition(this.ctx, nowMs)
+      return
+    }
+    this.ctx.globalAlpha = 1
+    this.ctx.drawImage(cur.canvas, 0, 0)
+    this.ctx.globalAlpha = 0.5
+    this.ctx.drawImage(prev.canvas, 0, 0)
+    this.ctx.globalAlpha = 1
+  }
+
+  private drawComposition(ctx: CanvasRenderingContext2D, nowMs: number): void {
     const cw = this.canvas.width
     const ch = this.canvas.height
 
     ctx.fillStyle = '#18212B'
     ctx.fillRect(0, 0, cw, ch)
-
-    if (!this.previewEnabled) {
-      // Tetap render frame nyata saat merekam; canvas tidak dikosongkan jika ada sumber aktif.
-    }
 
     const sources = this.layersProvider()
     for (const src of sources) {
@@ -257,6 +336,43 @@ export class CanvasCompositor {
         ctx.fillRect(0, 0, cw, ch)
       }
     }
+  }
+
+  /** Deteksi frame video baru lewat currentTime; sumber gambar/teks tidak dihitung. */
+  private hasNewVideoFrame(sources: SceneSource[]): boolean {
+    let hasil = false
+    for (const src of sources) {
+      if (!src.visible) continue
+      const vid = this.runtimes.get(src.id)?.video
+      if (!vid || vid.readyState < 2) continue
+      if (vid.currentTime !== this.lastVideoTimes.get(src.id)) {
+        this.lastVideoTimes.set(src.id, vid.currentTime)
+        hasil = true
+      }
+    }
+    return hasil
+  }
+
+  private ensureBlendTarget(
+    index: number,
+  ): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+    const w = this.canvas.width
+    const h = this.canvas.height
+    const existing = this.blendTargets[index]
+    if (existing && existing.canvas.width === w && existing.canvas.height === h) {
+      return existing
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (!ctx) {
+      this.frameBlendEnabled = false
+      return null
+    }
+    const target = { canvas, ctx }
+    this.blendTargets[index] = target
+    return target
   }
 
   private applyShapeClip(

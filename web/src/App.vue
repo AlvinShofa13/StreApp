@@ -297,6 +297,7 @@ const loadBadgeText = computed(() => {
           @set-portrait="studio.setCanvasPortrait"
           @set-transition="(t) => studio.setTransition(t)"
           @set-low-power="studio.setPreviewLowPower"
+          @set-frame-blend="studio.setFrameBlend"
           @detect-screens="studio.detectScreens"
           @select-screen="studio.selectedScreenId.value = $event"
           @open-projector="studio.openProjectorOnSelectedScreen"

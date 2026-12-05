@@ -41,6 +41,7 @@ function loadSavedProject(): Project {
     if (!parsed.scenes.some((s) => s.id === parsed.activeSceneId)) {
       parsed.activeSceneId = parsed.scenes[0].id
     }
+    parsed.frameBlend = parsed.frameBlend === true
     return parsed
   } catch {
     return createDefaultProject()
@@ -146,6 +147,7 @@ export function useStudio() {
 
   compositor.setLayersProvider(() => activeScene.value?.sources ?? [])
   compositor.setFps(activeResolution.value.fps)
+  compositor.setFrameBlend(project.value.frameBlend)
   compositor.start()
 
   function saveProject(): void {
@@ -278,8 +280,17 @@ export function useStudio() {
     try {
       const constraints: MediaStreamConstraints = {
         video: deviceId
-          ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-          : { width: { ideal: 1280 }, height: { ideal: 720 } },
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: outputWidth.value },
+              height: { ideal: outputHeight.value },
+              frameRate: { ideal: activeResolution.value.fps, max: 60 },
+            }
+          : {
+              width: { ideal: outputWidth.value },
+              height: { ideal: outputHeight.value },
+              frameRate: { ideal: activeResolution.value.fps, max: 60 },
+            },
         audio: false,
       }
       const stream = await navigator.mediaDevices.getUserMedia(constraints)
@@ -767,6 +778,7 @@ export function useStudio() {
     project.value.resolutionId = r.id
     compositor.setFps(r.fps)
     compositor.resize(outputWidth.value, outputHeight.value)
+    compositor.applyCaptureFps(r.fps)
     saveProject()
   }
 
@@ -791,6 +803,12 @@ export function useStudio() {
   function setPreviewLowPower(lowPower: boolean): void {
     previewLowPower.value = lowPower
     compositor.setPreviewOptions(previewEnabled.value, lowPower)
+  }
+
+  function setFrameBlend(enabled: boolean): void {
+    project.value.frameBlend = enabled
+    compositor.setFrameBlend(enabled)
+    saveProject()
   }
 
   // ---------------- Recording ----------------
@@ -853,8 +871,10 @@ export function useStudio() {
           throw new Error('Berkas proyek tidak memiliki scene.')
         }
         project.value = parsed
+        project.value.frameBlend = parsed.frameBlend === true
         compositor.resize(outputWidth.value, outputHeight.value)
         compositor.setFps(activeResolution.value.fps)
+        compositor.setFrameBlend(project.value.frameBlend)
         saveProject()
       } catch (e) {
         errorMessage.value = e instanceof Error ? `Gagal impor proyek: ${e.message}` : 'Format JSON tidak valid.'
@@ -991,6 +1011,7 @@ export function useStudio() {
     setTransition,
     setPreviewEnabled,
     setPreviewLowPower,
+    setFrameBlend,
     toggleRecording,
     addMarker,
     closeReview,
