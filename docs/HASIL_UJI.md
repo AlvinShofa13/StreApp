@@ -23,6 +23,23 @@ Yang perlu dicatat saat uji:
 6. Sesi 30 menit: CPU di bawah 40 persen, drop frame di bawah 1 persen, memori di bawah
    1,2 GB, tidak mencapai status termal severe.
 
+## Web (rekam lokal di browser)
+
+Status: **belum diuji di browser**.
+
+| Perangkat | Profil | Fps sumber | Fps keluaran | Drop frame | CPU | Memori | Durasi | Catatan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PC + capture card | 1080p60, game |  |  |  |  |  |  |  |
+| PC + capture card | 720p60, game + kamera |  |  |  |  |  |  |  |
+
+Yang perlu dicatat saat uji web:
+
+1. Pilih profil 1080p60 atau 720p60, lalu tambahkan capture card. Cek `stats.actualFps`
+   di overlay debug dan fps di `video.getVideoTracks()[0].getSettings().frameRate`.
+2. Rekam game bergerak cepat: tanpa Blend 60 harus terlihat 60 fps nyata, bukan 30 ganda.
+3. Nyalakan Blend 60 dengan sumber 30 fps: periksa ghosting dan penurunan fps.
+4. Pastikan mode hemat pratinjau (15 fps) dimatikan saat merekam 60 fps.
+
 ## Hasil sebelumnya
 
 Belum ada catatan pada berkas ini. Tambahkan hasil T1.1, T1.3, dan T4.3 bila sudah diukur.
